@@ -1,19 +1,22 @@
+
 package org.firstinspires.ftc.teamcode;
+
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 import static com.pedropathing.api.Paths.*;
 import com.pedropathing.api.Paths;
-
 import com.pedropathing.api.PoseFactory;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
+
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.commands.Commands.*;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
+
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
@@ -24,28 +27,34 @@ public class AutoPath extends LinearOpMode {
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    private final Pose start = poseFactory.of(59, 10, 90);
-    private final Pose point1 = poseFactory.of(12.0287, 94.9713, 270);
+    private final Pose start = poseFactory.of(57.4083, 9.1138, 90);
+    private final Pose point1 = poseFactory.of(17.1947, 95.2686, 270);
     private final Pose point1Control1 = poseFactory.of(15, 25, 0);
 
     // Autonomous routine
     public Command autoRoutine() {
         return sequential(
+                waitMs(7000),
                 follow(follower, path1())
         );
     }
 
     @Override
     public void runOpMode() {
+
         Scheduler.reset();
+
         follower = Constants.create(hardwareMap);
+
         follower.setPose(start);
         follower.update();
 
         waitForStart();
+
         schedule(autoRoutine());
 
         while (opModeIsActive()) {
+
             follower.update();
             Scheduler.execute();
 
@@ -54,7 +63,8 @@ public class AutoPath extends LinearOpMode {
             telemetry.addData("heading", follower.pose().heading());
 
             if (follower.currentPath() != null) {
-                telemetry.addData("Current path distance remaining", follower.distanceToEndpoint());
+                telemetry.addData("Current path distance remaining",
+                        follower.distanceToEndpoint());
                 telemetry.addData("Path number", follower.pathIndex());
             }
 
@@ -63,6 +73,7 @@ public class AutoPath extends LinearOpMode {
     }
 
     public Path path1() {
-        return Paths.curve(start, point1Control1, point1).constant(point1);
+        return Paths.curve(start, point1Control1, point1)
+                .constant(point1);
     }
 }
