@@ -26,18 +26,18 @@ public class Teleop extends LinearOpMode {
 
     // Shooter velocity PIDF: tune these with the ShooterPIDFTuner opmode,
     // then paste the values it shows on telemetry here.
-    static final double SHOOTER_P = 10.0;
+    static final double SHOOTER_P = 0.0;
     static final double SHOOTER_I = 0.0;
     static final double SHOOTER_D = 0.0;
-    static final double SHOOTER_F = 11.7;
+    static final double SHOOTER_F = 0.0;
 
     // Hardware-map names for each physical wheel.
     // If the wheel test (hold gamepad1 left bumper) shows a button spinning the
     // wrong wheel, swap the matching names here.
     static final String FL_NAME = "frontLeftMotor";
     static final String BL_NAME = "backLeftMotor";
-    static final String FR_NAME = "backRightMotor";   // was crossed in the original code
-    static final String BR_NAME = "frontRightMotor";  // was crossed in the original code
+    static final String FR_NAME = "backRightMotor";
+    static final String BR_NAME = "frontRightMotor";
 
     static double rpmToTicksPerSec(double rpm, double ticksPerRev) {
         return rpm * ticksPerRev / 60.0;
