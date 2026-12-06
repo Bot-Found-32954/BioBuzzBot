@@ -18,8 +18,8 @@ public class Teleop extends LinearOpMode {
     static final double SHOOTER_TICKS_PER_REV = 28.0;
     static final double INTAKE_TICKS_PER_REV  = 300;
     static final double DRIVE_MAX_RPM           = 190;
-    static final double SHOOTER_MAX_RPM         = 4500;
-    static final double INTAKE_MAX_RPM          = 250;
+    static final double SHOOTER_MAX_RPM         = 5500;
+    static final double INTAKE_MAX_RPM          = 1100;
 
     static final double TRANSFER_SPEED_MULTIPLIER = 1.0;
     static final double SHOOTER_REVERSE_MAX_RPM = 700;
@@ -82,7 +82,7 @@ public class Teleop extends LinearOpMode {
         // MUST match how the Control Hub is physically mounted.
         // Logo = the REV logo printed on the hub. USB = the direction the USB ports point.
         IMU.Parameters parameters = new IMU.Parameters(new RevHubOrientationOnRobot(
-                RevHubOrientationOnRobot.LogoFacingDirection.LEFT,
+                RevHubOrientationOnRobot.LogoFacingDirection.RIGHT,
                 RevHubOrientationOnRobot.UsbFacingDirection.UP));
         imu.initialize(parameters);
         imu.resetYaw();
