@@ -15,18 +15,21 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @TeleOp(name = "NewTeleop", group = "Teleop")
 public class NewTeleop extends OpMode {
+    static final boolean SHOOTER_BYPASS_TEST = false;
 
     static final double SHOOTER_TICKS_PER_REV = 28.0;
     static final double INTAKE_TICKS_PER_REV  = 300;
-    static final double SHOOTER_MAX_RPM       = 5500;
+    static final double SHOOTER_MAX_RPM       = 4500;
     static final double INTAKE_MAX_RPM        = 1100;
 
     static final double TRANSFER_SPEED_MULTIPLIER = 1.0;
-    static final double SHOOTER_REVERSE_MAX_RPM = 700;
-    static final double SHOOTER_P = 0.0;
+    static final double SHOOTER_REVERSE_MAX_RPM   = 700;
+
+
+    static final double SHOOTER_P = 2.0;
     static final double SHOOTER_I = 0.0;
     static final double SHOOTER_D = 0.0;
-    static final double SHOOTER_F = 0.0;
+    static final double SHOOTER_F = 11.7;
 
     private Follower follower;
     private DcMotorEx intakeMotor;
@@ -38,10 +41,18 @@ public class NewTeleop extends OpMode {
         return rpm * ticksPerRev / 60.0;
     }
 
+    /** Commands the shooter in whichever mode is active. Input is -1..1 of max speed. */
+    private void commandShooter(double fraction, double maxRpm) {
+        if (SHOOTER_BYPASS_TEST) {
+            shooterMotor.setPower(fraction);
+        } else {
+            shooterMotor.setVelocity(fraction * rpmToTicksPerSec(maxRpm, SHOOTER_TICKS_PER_REV));
+        }
+    }
+
     @Override
     public void init() {
-        // Drivetrain motors, directions, and localization are all configured in
-        // your Pedro Constants class (motor names, reverse flags, localizer).
+
         follower = Constants.create(hardwareMap);
 
         intakeMotor = hardwareMap.get(DcMotorEx.class, "intakeMotor");
@@ -54,10 +65,14 @@ public class NewTeleop extends OpMode {
         intakeMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
 
         shooterMotor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-        shooterMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        if (SHOOTER_BYPASS_TEST) {
+            shooterMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        } else {
+            shooterMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+            shooterMotor.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER,
+                    new PIDFCoefficients(SHOOTER_P, SHOOTER_I, SHOOTER_D, SHOOTER_F));
+        }
         shooterMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        shooterMotor.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER,
-                new PIDFCoefficients(SHOOTER_P, SHOOTER_I, SHOOTER_D, SHOOTER_F));
 
         intakeMaxTicksPerSec = rpmToTicksPerSec(INTAKE_MAX_RPM, INTAKE_TICKS_PER_REV);
     }
@@ -71,7 +86,6 @@ public class NewTeleop extends OpMode {
 
     @Override
     public void loop() {
-
 
         if (gamepad1.options) {
             Pose current = follower.pose();
@@ -87,16 +101,19 @@ public class NewTeleop extends OpMode {
         follower.manual(powers);
         follower.update();
 
-        if (gamepad2.left_trigger_pressed) {
+
+        boolean intaking = gamepad2.left_trigger_pressed;
+
+        // Intake
+        if (intaking) {
             intakeMotor.setVelocity(intakeMaxTicksPerSec);
-            transferMotor.setPower(1.0);
-            shooterMotor.setVelocity(-rpmToTicksPerSec(SHOOTER_REVERSE_MAX_RPM, SHOOTER_TICKS_PER_REV));
         } else if (gamepad2.left_bumper) {
             intakeMotor.setVelocity(-intakeMaxTicksPerSec);
         } else {
             intakeMotor.setVelocity(0);
         }
-        if (gamepad2.b) {
+
+        if (intaking || gamepad2.b) {
             transferMotor.setPower(TRANSFER_SPEED_MULTIPLIER);
         } else if (gamepad2.x) {
             transferMotor.setPower(-TRANSFER_SPEED_MULTIPLIER);
@@ -105,11 +122,11 @@ public class NewTeleop extends OpMode {
         }
 
         if (gamepad2.right_trigger_pressed) {
-            shooterMotor.setVelocity(rpmToTicksPerSec(SHOOTER_MAX_RPM, SHOOTER_TICKS_PER_REV));
-        } else if (gamepad2.right_bumper) {
-            shooterMotor.setVelocity(-rpmToTicksPerSec(SHOOTER_REVERSE_MAX_RPM, SHOOTER_TICKS_PER_REV));
+            commandShooter(1.0, SHOOTER_MAX_RPM);
+        } else if (gamepad2.right_bumper || intaking) {
+            commandShooter(-1.0, SHOOTER_REVERSE_MAX_RPM);
         } else {
-            shooterMotor.setVelocity(0);
+            commandShooter(0.0, SHOOTER_MAX_RPM);
         }
 
         Pose robotPose = follower.pose();
@@ -117,7 +134,11 @@ public class NewTeleop extends OpMode {
         telemetry.addData("Robot X (in)", robotPose.x());
         telemetry.addData("Robot Y (in)", robotPose.y());
         telemetry.addData("Heading (deg)", Math.toDegrees(robotPose.heading()));
+        telemetry.addData("Shooter mode", SHOOTER_BYPASS_TEST ? "BYPASS (raw power)" : "Velocity PIDF");
+        telemetry.addData("Shooter power", shooterMotor.getPower());
+        telemetry.addData("Shooter ticks/s", shooterMotor.getVelocity());
         telemetry.addData("Shooter RPM", shooterMotor.getVelocity() * 60.0 / SHOOTER_TICKS_PER_REV);
+        telemetry.addData("Shooter encoder", shooterMotor.getCurrentPosition());
         telemetry.addData("Intake RPM", intakeMotor.getVelocity() * 60.0 / INTAKE_TICKS_PER_REV);
         telemetry.update();
     }
