@@ -11,7 +11,7 @@ import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 
-@TeleOp(name = "MainTeleop", group = "Teleop")
+@TeleOp(name = "OldTeleop", group = "Teleop")
 public class Teleop extends LinearOpMode {
 
     static final double DRIVE_TICKS_PER_REV   = 537.7;
