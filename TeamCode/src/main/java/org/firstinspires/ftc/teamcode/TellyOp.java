@@ -17,7 +17,7 @@ public class TellyOp extends OpMode {
 
     // Shooter (flywheel)
     static final double SHOOTER_TICKS_PER_REV = 28.0;
-    static final double SHOOTER_RPM = 4500;
+    static final double SHOOTER_RPM = 3000;
     static final double SHOOTER_REVERSE_RPM = 700;
     static final PIDFCoefficients SHOOTER_PIDF = new PIDFCoefficients(0.0, 0.0, 0.0, 0.0);
 
@@ -73,7 +73,7 @@ public class TellyOp extends OpMode {
 
         follower.manual(ManualDrive.fieldCentric(
                 -gamepad1.left_stick_y,
-                gamepad1.left_stick_x,
+                -gamepad1.left_stick_x,
                 gamepad1.right_stick_x,
                 follower.pose().heading()));
         follower.update();
@@ -81,10 +81,11 @@ public class TellyOp extends OpMode {
         // ---------- Mechanisms (gamepad 2) ----------
         boolean intaking = gamepad2.left_trigger_pressed;
 
+
         // Intake: left trigger in, left bumper out
         double intakeRpm = 0;
         if (intaking) intakeRpm = INTAKE_RPM;
-        else if (gamepad2.left_bumper) intakeRpm = -INTAKE_RPM;
+        else if (gamepad2.right_bumper) intakeRpm = -INTAKE_RPM;
         intakeMotor.setVelocity(rpmToTicksPerSec(intakeRpm, INTAKE_TICKS_PER_REV));
 
         // Transfer: runs with intake, or B forward / X reverse
@@ -95,8 +96,8 @@ public class TellyOp extends OpMode {
 
         // Shooter: right trigger shoots, right bumper (or intaking) reverses
         double shooterRpm = 0;
-        if (gamepad2.right_trigger_pressed) shooterRpm = SHOOTER_RPM;
-        else if (gamepad2.right_bumper || intaking) shooterRpm = -SHOOTER_REVERSE_RPM;
+        if (gamepad2.left_trigger_pressed) shooterRpm = SHOOTER_RPM;
+        else if (gamepad2.left_bumper || intaking) shooterRpm = -SHOOTER_REVERSE_RPM;
         shooterMotor.setVelocity(rpmToTicksPerSec(shooterRpm, SHOOTER_TICKS_PER_REV));
 
         telemetry.addData("Shooter RPM", "%.0f / %.0f",
