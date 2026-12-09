@@ -17,7 +17,7 @@ public class TellyOp extends OpMode {
 
     // Shooter (flywheel)
     static final double SHOOTER_TICKS_PER_REV = 28.0;
-    static final double SHOOTER_RPM = 3000;
+    static final double SHOOTER_RPM = 2000;
     static final double SHOOTER_REVERSE_RPM = 700;
     static final PIDFCoefficients SHOOTER_PIDF = new PIDFCoefficients(0.0, 0.0, 0.0, 0.0);
 
@@ -40,11 +40,13 @@ public class TellyOp extends OpMode {
         follower = Constants.create(hardwareMap);
 
         intakeMotor = hardwareMap.get(DcMotorEx.class, "intakeMotor");
-        transferMotor = hardwareMap.dcMotor.get("transferMotor");
+        transferMotor = hardwareMap.get(DcMotorEx.class, "transferMotor");
         shooterMotor = hardwareMap.get(DcMotorEx.class, "shooterMotor");
 
         intakeMotor.setDirection(DcMotorSimple.Direction.REVERSE);
         intakeMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+
+        transferMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
 
         shooterMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         // All zeros = not tuned yet, so keep the motor's default velocity PIDF instead.
@@ -79,7 +81,7 @@ public class TellyOp extends OpMode {
         follower.update();
 
         // ---------- Mechanisms (gamepad 2) ----------
-        boolean intaking = gamepad2.left_trigger_pressed;
+        boolean intaking = gamepad2.right_trigger_pressed;
 
 
         // Intake: left trigger in, left bumper out
