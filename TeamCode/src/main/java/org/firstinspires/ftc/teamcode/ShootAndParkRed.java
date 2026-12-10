@@ -1,7 +1,6 @@
 package org.firstinspires.ftc.teamcode;
 
-import org.firstinspires.ftc.teamcode.pedro.Constants;
-
+import static com.pedropathing.api.Paths.*;
 import com.pedropathing.api.Paths;
 
 import com.pedropathing.api.PoseFactory;
@@ -11,23 +10,24 @@ import com.pedropathing.paths.Path;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
 import static com.pedropathing.ivy.Scheduler.schedule;
+import static com.pedropathing.ivy.commands.Commands.*;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
-
-@Autonomous(name = "ShootAndParkRed", group = "Autonomous")
+import org.firstinspires.ftc.teamcode.pedro.Constants;
+@Autonomous(name = "AutoPath", group = "Autonomous")
 public class ShootAndParkRed extends LinearOpMode {
 
     private Follower follower;
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    private final Pose start = poseFactory.of(56, 8, 270);
-    private final Pose path1 = poseFactory.of(55.9951, 7.9888, 270);
-    private final Pose point2 = poseFactory.of(12.9925, 93.0493, -88.8499);
-    private final Pose point2Control1 = poseFactory.of(3.1561, 41.027, 0);
-    private final Pose point2Control2 = poseFactory.of(13.3272, 76.379, 0);
+    private final Pose start = poseFactory.of(59, 10, 90);
+    private final Pose path1 = poseFactory.of(59, 10, 270);
+    private final Pose point2Start = poseFactory.of(59, 10, 270);
+    private final Pose point2 = poseFactory.of(14.4385, 92.6584, 0);
+    private final Pose point2Control1 = poseFactory.of(31.0572, 21.7219, 0);
 
     // Autonomous routine
     public Command autoRoutine() {
@@ -65,10 +65,10 @@ public class ShootAndParkRed extends LinearOpMode {
     }
 
     public Path path1() {
-        return Paths.line(start, path1).linear(start, path1);
+        return Paths.line(start, path1).constant(path1);
     }
 
     public Path path2() {
-        return Paths.curve(path1, point2Control1, point2Control2, point2).reverseTangent();
+        return Paths.curve(point2Start, point2Control1, point2).linear(point2Start, point2);
     }
 }
