@@ -99,13 +99,20 @@ public class TellyOp extends OpMode {
         boolean shooting = gamepad2.left_trigger_pressed;
         double measuredRpm = shooterMotor.getVelocity() * 60.0 / SHOOTER_TICKS_PER_REV;
 
+        // Trigger released: start over next time
         if (!shooting) {
             spunUp = false;
             readyToShoot = false;
-        } else if (!spunUp) {
+        }
+
+        // Step 1: wait until the flywheel reaches 4000
+        if (shooting && !spunUp) {
             spunUp = measuredRpm >= SHOOTER_SPINUP_RPM - SHOOTER_RPM_TOLERANCE;
-        } else if (!readyToShoot) {
-            // Stays true once set, so the RPM dip from a shot doesn't lock the transfer
+        }
+
+        // Step 2: wait until it drops back to 1000.
+        // Stays true once set, so the RPM dip from a shot doesn't lock the transfer.
+        if (shooting && spunUp && !readyToShoot) {
             readyToShoot = measuredRpm <= SHOOTER_RPM + SHOOTER_RPM_TOLERANCE;
         }
 
