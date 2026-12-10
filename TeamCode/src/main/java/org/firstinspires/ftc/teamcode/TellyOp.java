@@ -17,7 +17,9 @@ public class TellyOp extends OpMode {
 
     // Shooter (flywheel)
     static final double SHOOTER_TICKS_PER_REV = 28.0;
-    static final double SHOOTER_RPM = 2000;
+    static final double SHOOTER_SPINUP_RPM = 4000;
+    static final double SHOOTER_RPM = 1000;
+    static final double SHOOTER_RPM_TOLERANCE = 150;
     static final double SHOOTER_REVERSE_RPM = 700;
     static final PIDFCoefficients SHOOTER_PIDF = new PIDFCoefficients(0.0, 0.0, 0.0, 0.0);
 
@@ -31,6 +33,9 @@ public class TellyOp extends OpMode {
     private DcMotor transferMotor;
     private DcMotorEx shooterMotor;
 
+    private boolean spunUp = false;       // reached 4000
+    private boolean readyToShoot = false; // dropped back to 1000
+
     static double rpmToTicksPerSec(double rpm, double ticksPerRev) {
         return rpm * ticksPerRev / 60.0;
     }
@@ -43,11 +48,12 @@ public class TellyOp extends OpMode {
         transferMotor = hardwareMap.get(DcMotorEx.class, "transferMotor");
         shooterMotor = hardwareMap.get(DcMotorEx.class, "shooterMotor");
 
-        intakeMotor.setDirection(DcMotorSimple.Direction.REVERSE);
+        intakeMotor.setDirection(DcMotorSimple.Direction.FORWARD);
         intakeMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
 
         transferMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
 
+        shooterMotor.setDirection(DcMotorSimple.Direction.REVERSE);
         shooterMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         // All zeros = not tuned yet, so keep the motor's default velocity PIDF instead.
         boolean pidfTuned = SHOOTER_PIDF.p != 0 || SHOOTER_PIDF.i != 0
@@ -83,27 +89,45 @@ public class TellyOp extends OpMode {
         // ---------- Mechanisms (gamepad 2) ----------
         boolean intaking = gamepad2.right_trigger_pressed;
 
-
-        // Intake: left trigger in, left bumper out
+        // Intake: right trigger in, right bumper out
         double intakeRpm = 0;
         if (intaking) intakeRpm = INTAKE_RPM;
         else if (gamepad2.right_bumper) intakeRpm = -INTAKE_RPM;
         intakeMotor.setVelocity(rpmToTicksPerSec(intakeRpm, INTAKE_TICKS_PER_REV));
 
-        // Transfer: runs with intake, or B forward / X reverse
-        double transferPower = 0;
-        if (intaking || gamepad2.b) transferPower = TRANSFER_POWER;
-        else if (gamepad2.x) transferPower = -TRANSFER_POWER;
-        transferMotor.setPower(transferPower);
+        // Shooter: hold left trigger. Spins up to 4000, drops to 1000, then unlocks transfer.
+        boolean shooting = gamepad2.left_trigger_pressed;
+        double measuredRpm = shooterMotor.getVelocity() * 60.0 / SHOOTER_TICKS_PER_REV;
 
-        // Shooter: right trigger shoots, right bumper (or intaking) reverses
+        if (!shooting) {
+            spunUp = false;
+            readyToShoot = false;
+        } else if (!spunUp) {
+            spunUp = measuredRpm >= SHOOTER_SPINUP_RPM - SHOOTER_RPM_TOLERANCE;
+        } else if (!readyToShoot) {
+            // Stays true once set, so the RPM dip from a shot doesn't lock the transfer
+            readyToShoot = measuredRpm <= SHOOTER_RPM + SHOOTER_RPM_TOLERANCE;
+        }
+
         double shooterRpm = 0;
-        if (gamepad2.left_trigger_pressed) shooterRpm = SHOOTER_RPM;
+        if (shooting) shooterRpm = spunUp ? SHOOTER_RPM : SHOOTER_SPINUP_RPM;
         else if (gamepad2.left_bumper || intaking) shooterRpm = -SHOOTER_REVERSE_RPM;
         shooterMotor.setVelocity(rpmToTicksPerSec(shooterRpm, SHOOTER_TICKS_PER_REV));
 
+        // Transfer: follows intake in/out; otherwise B forward / X reverse
+        double transferPower = 0;
+        if (intakeRpm > 0) transferPower = TRANSFER_POWER;
+        else if (intakeRpm < 0) transferPower = -TRANSFER_POWER;
+        else if (gamepad2.b) transferPower = TRANSFER_POWER;
+        else if (gamepad2.x) transferPower = -TRANSFER_POWER;
+
+        // While the shooter is getting ready, don't feed balls into it
+        if (shooting && !readyToShoot && transferPower > 0) transferPower = 0;
+        transferMotor.setPower(transferPower);
+
         telemetry.addData("Shooter RPM", "%.0f / %.0f",
-                shooterMotor.getVelocity() * 60.0 / SHOOTER_TICKS_PER_REV, shooterRpm);
+                measuredRpm, shooterRpm);
+        telemetry.addData("Ready to shoot", readyToShoot ? "YES" : "no");
         telemetry.update();
     }
 }
