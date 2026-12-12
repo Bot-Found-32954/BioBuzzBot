@@ -19,9 +19,9 @@ public class TellyOp extends OpMode {
     // Shooter (flywheel)
     static final double SHOOTER_TICKS_PER_REV = 28.0;
     static final double SHOOTER_SPINUP_RPM = 4000;
-    static final double SHOOTER_RPM = 600;
+    static final double SHOOTER_RPM = 410;
     static final double SHOOTER_SETTLE_SECONDS = 2.0;
-    static final double SHOOTER_REVERSE_RPM = 500;
+    static final double SHOOTER_REVERSE_RPM = 250;
     static final double SHOOTER_RPM_TOLERANCE = 150;
     static final PIDFCoefficients SHOOTER_PIDF = new PIDFCoefficients(0.0, 0.0, 0.0, 0.0);
 
