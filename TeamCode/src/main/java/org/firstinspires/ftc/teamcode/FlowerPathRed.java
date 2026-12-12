@@ -28,7 +28,6 @@ public class FlowerPathRed extends LinearOpMode {
     private DcMotorEx transferMotor;
     private DcMotorEx intakeMotor;
 
-    private boolean spunUp = false;
     private boolean readyToShoot = false;
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
@@ -74,7 +73,6 @@ public class FlowerPathRed extends LinearOpMode {
     private Command shootFor(int ms) {
         return sequential(
                 instant(() -> {
-                    spunUp = false;
                     readyToShoot = false;
                 }),
                 race(
@@ -85,19 +83,16 @@ public class FlowerPathRed extends LinearOpMode {
         );
     }
 
-    // Same logic as TellyOp: spin up, drop to shooting speed, then run transfer and intake
+    // Same logic as TellyOp: reach the target RPM, then run transfer and intake
     private void runShooter() {
         double measuredRpm = shooterMotor.getVelocity() * 60.0 / TellyOp.SHOOTER_TICKS_PER_REV;
 
-        if (!spunUp) {
-            spunUp = measuredRpm >= TellyOp.SHOOTER_SPINUP_RPM - TellyOp.SHOOTER_RPM_TOLERANCE;
-        } else if (!readyToShoot) {
-            readyToShoot = measuredRpm <= TellyOp.SHOOTER_RPM + TellyOp.SHOOTER_RPM_TOLERANCE;
+        if (measuredRpm >= TellyOp.SHOOTER_RPM - TellyOp.SHOOTER_RPM_TOLERANCE) {
+            readyToShoot = true;
         }
 
-        double targetRpm = spunUp ? TellyOp.SHOOTER_RPM : TellyOp.SHOOTER_SPINUP_RPM;
         shooterMotor.setVelocity(
-                TellyOp.rpmToTicksPerSec(targetRpm, TellyOp.SHOOTER_TICKS_PER_REV));
+                TellyOp.rpmToTicksPerSec(TellyOp.SHOOTER_RPM, TellyOp.SHOOTER_TICKS_PER_REV));
         // Transfer and intake stay off until the shooter is ready
         transferMotor.setPower(readyToShoot ? TellyOp.TRANSFER_POWER : 0);
         double intakeRpm = readyToShoot ? TellyOp.INTAKE_RPM : 0;
@@ -116,10 +111,10 @@ public class FlowerPathRed extends LinearOpMode {
         transferMotor = hardwareMap.get(DcMotorEx.class, "transferMotor");
         intakeMotor = hardwareMap.get(DcMotorEx.class, "intakeMotor");
 
-        intakeMotor.setDirection(DcMotorSimple.Direction.FORWARD);
+        intakeMotor.setDirection(DcMotorSimple.Direction.REVERSE);
         intakeMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
 
-        transferMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        transferMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
 
         shooterMotor.setDirection(DcMotorSimple.Direction.REVERSE);
         shooterMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
