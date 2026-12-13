@@ -37,6 +37,17 @@ public class Teleop_better_shooter extends OpMode {
     public static double SHOOTER_RPM_TOLERANCE = 150;
     public static double SHOOTER_REVERSE_RPM = 1500;
 
+    // ---------- BANG-BANG + PID ----------
+    // Below (target - ENTER) -> raw full power, no PID.
+    // Once back above (target - EXIT) -> hand control back to PID.
+    // ENTER must be bigger than EXIT (hysteresis) and bigger than
+    // the normal RPM noise (~100), or it will flicker between modes.
+
+    public static boolean USE_BANG_BANG = true;
+    public static double BANG_BANG_ENTER_RPM = 300;
+    public static double BANG_BANG_EXIT_RPM = 100;
+    public static double BANG_BANG_POWER = 1.0;
+
     public static double TRANSFER_POWER = 1.0;
 
     // ---------- INTAKE SETTINGS ----------
@@ -59,6 +70,9 @@ public class Teleop_better_shooter extends OpMode {
 
     private Servo flowerServo;
 
+    // True while the shooter is running raw full power instead of PID.
+    private boolean shooterFullPower = false;
+
     private boolean lastY = false;
     private boolean flowerDown = false;
 
@@ -66,6 +80,45 @@ public class Teleop_better_shooter extends OpMode {
 
     private double rpmToTicks(double rpm, double ticksPerRev) {
         return rpm * ticksPerRev / 60.0;
+    }
+
+    // ---------- SHOOTER CONTROL (BANG-BANG + PID) ----------
+
+    private double getShooterRPM() {
+        return shooterMotor.getVelocity() * 60.0 / SHOOTER_TICKS_PER_REV;
+    }
+
+    // Decides full power vs PID, then commands the motor.
+    private void updateShooter(double targetRPM, double measuredRPM) {
+
+        boolean wantFullPower = false;
+
+        if (USE_BANG_BANG && targetRPM > 0) {
+            if (shooterFullPower) {
+                // Stay on full power until we're back inside the window.
+                wantFullPower = measuredRPM < targetRPM - BANG_BANG_EXIT_RPM;
+            } else {
+                // Spin-up from rest, or an RPM dip after a shot.
+                wantFullPower = measuredRPM < targetRPM - BANG_BANG_ENTER_RPM;
+            }
+        }
+
+        // Only change the run mode on a transition (each setMode is a hub write).
+        if (wantFullPower && !shooterFullPower) {
+            // RUN_WITHOUT_ENCODER = raw power. In RUN_USING_ENCODER,
+            // setPower() still goes through the hub's velocity PID.
+            shooterMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        } else if (!wantFullPower && shooterFullPower) {
+            shooterMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        }
+
+        shooterFullPower = wantFullPower;
+
+        if (shooterFullPower) {
+            shooterMotor.setPower(BANG_BANG_POWER);
+        } else {
+            shooterPIDFLoop(targetRPM);
+        }
     }
 
     // ---------- REFERENCE-TEAM PIDF LOOP ----------
@@ -177,12 +230,10 @@ public class Teleop_better_shooter extends OpMode {
             targetRPM = -SHOOTER_REVERSE_RPM;
         }
 
-        // This rewrites PIDF and commands velocity every loop.
-        shooterPIDFLoop(targetRPM);
+        double measuredRPM = getShooterRPM();
 
-        double measuredRPM =
-                shooterMotor.getVelocity()
-                        * 60.0 / SHOOTER_TICKS_PER_REV;
+        // Full power while far below target, PID once inside the window.
+        updateShooter(targetRPM, measuredRPM);
 
         boolean atSpeed =
                 shooterRequested &&
@@ -235,6 +286,7 @@ public class Teleop_better_shooter extends OpMode {
         telemetry.addData("Target RPM", targetRPM);
         telemetry.addData("Actual RPM", "%.0f", measuredRPM);
 
+        telemetry.addData("Shooter mode", shooterFullPower ? "FULL POWER" : "PID");
         telemetry.addData("Shooter ready", atSpeed);
 
         telemetry.addData("Transfer power", transferPower);
@@ -247,7 +299,7 @@ public class Teleop_better_shooter extends OpMode {
     @Override
     public void stop() {
 
-        shooterMotor.setVelocity(0);
+        shooterMotor.setPower(0);
         intakeMotor.setPower(0);
         transferMotor.setPower(0);
     }
