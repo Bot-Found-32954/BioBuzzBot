@@ -1,179 +1,335 @@
+
 package org.firstinspires.ftc.teamcode;
 
-import org.firstinspires.ftc.teamcode.pedro.Constants;
-
-import static com.pedropathing.api.Paths.*;
-import com.pedropathing.api.Paths;
-
-import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
-import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
+
+import com.pedropathing.api.Paths;
 import com.pedropathing.api.PoseFactory;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
-import com.pedropathing.ivy.Command;
-import com.pedropathing.ivy.Scheduler;
-import static com.pedropathing.ivy.Scheduler.schedule;
-import static com.pedropathing.ivy.commands.Commands.*;
-import static com.pedropathing.ivy.groups.Groups.sequential;
-import static com.pedropathing.ivy.pedro.PedroCommands.follow;
+import com.pedropathing.paths.interpolator.Interpolator;
+
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
-import com.qualcomm.robotcore.util.ElapsedTime;
+
+import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @Config
-@Autonomous(name = "AutoPath3", group = "Autonomous")
-public class REDSHOOT extends LinearOpMode {
+@Autonomous(name = "AutoPathShoot", group = "Autonomous")
+public class AutoPathShoot extends LinearOpMode {
 
-    // ---- Shooter ----
-    public static double TARGET_RPM = 4500;
-    static final double SHOOTER_TICKS_PER_REV = 28.0;
-    static final PIDFCoefficients SHOOTER_PIDF = new PIDFCoefficients(12.5, 0.0, 1.0, 12.22);
+    // SHOOTER SETTINGS
 
-    // ---- Intake and transfer (same directions as Teleeop) ----
-    static final double INTAKE_TICKS_PER_REV = 300;
-    static final double INTAKE_RPM = 1100;
-    static final double TRANSFER_POWER = 3.0;
-    static final int FEED_DIRECTION = 1;    // transfer while shooting (right trigger + B)
-    static final int INTAKE_DIRECTION = -1; // intake pulling in (left bumper)
+    public static double SHOOTER_RPM = 3700;
+    public static double SHOOTER_TICKS_PER_REV = 28.0;
 
-    // ---- Shot timing ----
-    static final double SPINUP_MS = 5000; // shooter runs alone first
-    static final double FEED_MS = 10000;  // how long to keep pulsing
-    static final double PUSH_MS = 500;    // each push of transfer + intake
-    static final double MIN_PAUSE_MS = 300;  // shortest gap between pushes
-    static final double MAX_PAUSE_MS = 1000; // push anyway after this long
-    static final double SPEED_TOLERANCE_RPM = 80;
+    public static double SHOOTER_P = 25.0;
+    public static double SHOOTER_I = 0.0;
+    public static double SHOOTER_D = 0.0;
+    public static double SHOOTER_F = 12.5;
+
+    public static boolean USE_BANG_BANG = true;
+    public static double BANG_BANG_ENTER_RPM = 300;
+    public static double BANG_BANG_EXIT_RPM = 100;
+    public static double BANG_BANG_POWER = 1.0;
+
+    public static double TRANSFER_POWER = 1.0;
+
+    public static double INITIAL_SPINUP = 5.0;
+    public static double TRANSFER_TIME = 1.0;
+    public static double RECOVERY_TIME = 3.0;
 
     private Follower follower;
-    private DcMotorEx shooterMotor, intakeMotor;
+
+    private DcMotorEx shooterMotor;
     private DcMotor transferMotor;
-    private boolean shooting = false;
-    private boolean feathering = false;
-    private boolean pushing = false;
-    private final ElapsedTime pulseTimer = new ElapsedTime();
+
+    private boolean shooterFullPower = false;
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    private final Pose start = poseFactory.of(59, 10, 270);
-    private final Pose point1 = poseFactory.of(12, 95, 90);
-    private final Pose point1Control1 = poseFactory.of(15, 25, 0);
+    // PATH POSITIONS
 
-    // Runs the intake and transfer together, or stops both
-    private void runIntake(boolean on) {
-        double intakeRpm = on ? INTAKE_DIRECTION * INTAKE_RPM : 0;
-        intakeMotor.setVelocity(intakeRpm * INTAKE_TICKS_PER_REV / 60.0);
-        transferMotor.setPower(on ? FEED_DIRECTION * TRANSFER_POWER : 0);
+    private final Pose start = poseFactory.of(59, 10, 90);
+
+    private final Pose point1 =
+            poseFactory.of(10.6131, 102.6218, 90);
+
+    private final Pose point1Control1 =
+            poseFactory.of(15, 25, 0);
+
+    private final Pose point1Control2 =
+            poseFactory.of(44.4018, 102.4973, 0);
+
+    private final Pose point1Segment1Start =
+            poseFactory.of(10.6131, 102.6218, 270);
+
+    private final Pose point1Segment1End =
+            poseFactory.of(10.6131, 102.6218, 90);
+
+    // RPM CONVERSION
+
+    private double rpmToTicks(double rpm) {
+        return rpm * SHOOTER_TICKS_PER_REV / 60.0;
     }
 
-    // Get up to speed, then pulse the feed for 10 s with the shooter still running
-    private Command shoot() {
-        return sequential(
-                instant(() -> shooting = true),
-                waitMs(SPINUP_MS),
-                instant(() -> {
-                    feathering = true;
-                    pushing = true;
-                    runIntake(true);
-                    pulseTimer.reset();
-                }),
-                waitMs(FEED_MS),
-                instant(() -> {
-                    shooting = false;
-                    feathering = false;
-                    pushing = false;
-                    runIntake(false);
-                })
+    private double getShooterRPM() {
+        return shooterMotor.getVelocity()
+                * 60.0 / SHOOTER_TICKS_PER_REV;
+    }
+
+    // SHOOTER PIDF
+
+    private void shooterPIDFLoop(double targetRPM) {
+
+        shooterMotor.setPIDFCoefficients(
+                DcMotor.RunMode.RUN_USING_ENCODER,
+                new PIDFCoefficients(
+                        SHOOTER_P,
+                        SHOOTER_I,
+                        SHOOTER_D,
+                        SHOOTER_F
+                )
         );
+
+        shooterMotor.setVelocity(rpmToTicks(targetRPM));
     }
 
-    // Push for 0.5 s, pause until the wheel is back up to speed, repeat
-    private void updateFeather(double measuredRpm) {
-        if (!feathering) return;
+    // BANG BANG + PID
 
-        double ms = pulseTimer.milliseconds();
-        boolean atSpeed = measuredRpm >= TARGET_RPM - SPEED_TOLERANCE_RPM;
+    private void updateShooter(double targetRPM, double measuredRPM) {
 
-        if (pushing && ms >= PUSH_MS) {
-            pushing = false;
-            runIntake(false);
-            pulseTimer.reset();
-        } else if (!pushing && ms >= MIN_PAUSE_MS && (atSpeed || ms >= MAX_PAUSE_MS)) {
-            pushing = true;
-            runIntake(true);
-            pulseTimer.reset();
+        boolean wantFullPower = false;
+
+        if (USE_BANG_BANG && targetRPM > 0) {
+
+            if (shooterFullPower) {
+                wantFullPower =
+                        measuredRPM < targetRPM - BANG_BANG_EXIT_RPM;
+            } else {
+                wantFullPower =
+                        measuredRPM < targetRPM - BANG_BANG_ENTER_RPM;
+            }
+        }
+
+        if (wantFullPower && !shooterFullPower) {
+            shooterMotor.setMode(
+                    DcMotor.RunMode.RUN_WITHOUT_ENCODER
+            );
+        } else if (!wantFullPower && shooterFullPower) {
+            shooterMotor.setMode(
+                    DcMotor.RunMode.RUN_USING_ENCODER
+            );
+        }
+
+        shooterFullPower = wantFullPower;
+
+        if (shooterFullPower) {
+            shooterMotor.setPower(BANG_BANG_POWER);
+        } else {
+            shooterPIDFLoop(targetRPM);
         }
     }
 
-    // Autonomous routine: shoot, then drive the path
-    public Command autoRoutine() {
-        return sequential(
-                shoot(),
-                follow(follower, path1())
+    private void stopShooter() {
+
+        transferMotor.setPower(0);
+
+        if (shooterFullPower) {
+            shooterMotor.setMode(
+                    DcMotor.RunMode.RUN_USING_ENCODER
+            );
+            shooterFullPower = false;
+        }
+
+        shooterMotor.setVelocity(0);
+        shooterMotor.setPower(0);
+    }
+
+    // ORIGINAL PEDRO PATH
+
+    public Path path1() {
+
+        return Paths.curve(
+                start,
+                point1Control1,
+                point1Control2,
+                point1
+        ).heading(
+                Interpolator.piecewise().until(
+                        1,
+                        Interpolator.linear(
+                                point1Segment1Start,
+                                point1Segment1End
+                        )
+                )
         );
+    }
+
+    // TIMED SHOOTING STAGE
+
+    private void runStage(double duration, boolean transferOn) {
+
+        transferMotor.setPower(
+                transferOn ? -TRANSFER_POWER : 0
+        );
+
+        com.qualcomm.robotcore.util.ElapsedTime timer =
+                new com.qualcomm.robotcore.util.ElapsedTime();
+
+        timer.reset();
+
+        while (opModeIsActive() && timer.seconds() < duration) {
+
+            double rpm = getShooterRPM();
+
+            updateShooter(SHOOTER_RPM, rpm);
+
+            telemetry.addData("Shooter RPM", "%.0f", rpm);
+            telemetry.addData("Target RPM", SHOOTER_RPM);
+            telemetry.addData(
+                    "Shooter Mode",
+                    shooterFullPower ? "FULL POWER" : "PID"
+            );
+            telemetry.addData(
+                    "Transfer",
+                    transferOn ? "ON" : "OFF"
+            );
+            telemetry.addData("Stage Time", timer.seconds());
+            telemetry.update();
+        }
+
+        transferMotor.setPower(0);
     }
 
     @Override
     public void runOpMode() {
-        Scheduler.reset();
-        telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
 
-        shooterMotor = hardwareMap.get(DcMotorEx.class, "shooterMotor");
-        intakeMotor = hardwareMap.get(DcMotorEx.class, "intakeMotor");
-        transferMotor = hardwareMap.get(DcMotor.class, "transferMotor");
-
-        intakeMotor.setDirection(DcMotorSimple.Direction.REVERSE);
-        intakeMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-
-        transferMotor.setDirection(DcMotorSimple.Direction.REVERSE);
-        transferMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-
-        shooterMotor.setDirection(DcMotorSimple.Direction.FORWARD);
-        shooterMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        shooterMotor.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, SHOOTER_PIDF);
-        shooterMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        // HARDWARE INITIALIZATION
 
         follower = Constants.create(hardwareMap);
+
+        shooterMotor = hardwareMap.get(
+                DcMotorEx.class, "shooterMotor"
+        );
+
+        transferMotor = hardwareMap.get(
+                DcMotor.class, "transferMotor"
+        );
+
+        shooterMotor.setMode(
+                DcMotor.RunMode.RUN_USING_ENCODER
+        );
+
+        shooterMotor.setZeroPowerBehavior(
+                DcMotor.ZeroPowerBehavior.FLOAT
+        );
+
+        transferMotor.setDirection(
+                DcMotorSimple.Direction.REVERSE
+        );
+
+        transferMotor.setMode(
+                DcMotor.RunMode.RUN_WITHOUT_ENCODER
+        );
+
         follower.setPose(start);
         follower.update();
 
+        telemetry.addLine("Auto Ready");
+        telemetry.update();
+
         waitForStart();
-        schedule(autoRoutine());
 
-        while (opModeIsActive()) {
+        if (isStopRequested()) return;
+
+        // =================================
+        // SHOOTING SEQUENCE
+        // =================================
+
+        // Initial spin-up: 5 seconds
+        runStage(INITIAL_SPINUP, false);
+
+        // SHOT 1
+        runStage(TRANSFER_TIME, true);
+
+        // RPM recovery
+        runStage(RECOVERY_TIME, false);
+
+        // SHOT 2
+        runStage(TRANSFER_TIME, true);
+
+        // RPM recovery
+        runStage(RECOVERY_TIME, false);
+
+        // SHOT 3
+        runStage(TRANSFER_TIME, true);
+
+        // RPM recovery
+        runStage(RECOVERY_TIME, false);
+
+        // SHOT 4
+        runStage(TRANSFER_TIME, true);
+
+        // =================================
+        // STOP SHOOTER
+        // =================================
+
+        stopShooter();
+
+        if (!opModeIsActive()) return;
+
+        // =================================
+        // PEDRO PATH MOVEMENT
+        // =================================
+
+        telemetry.addLine("SHOOTING COMPLETE");
+        telemetry.addLine("FOLLOWING PATH 1");
+        telemetry.update();
+
+        follower.followPath(path1());
+
+        while (opModeIsActive() && follower.isBusy()) {
+
             follower.update();
-            Scheduler.execute();
 
-            double targetRpm = 0;
-            if (shooting) {
-                targetRpm = TARGET_RPM;
-            }
-            shooterMotor.setVelocity(targetRpm * SHOOTER_TICKS_PER_REV / 60.0);
+            telemetry.addData("X", follower.pose().x());
+            telemetry.addData("Y", follower.pose().y());
+            telemetry.addData(
+                    "Heading",
+                    follower.pose().heading()
+            );
 
-            double measuredRpm = shooterMotor.getVelocity() * 60.0 / SHOOTER_TICKS_PER_REV;
-            updateFeather(measuredRpm);
-
-            telemetry.addData("x", follower.pose().x());
-            telemetry.addData("y", follower.pose().y());
-            telemetry.addData("heading", follower.pose().heading());
-            telemetry.addData("Target RPM", targetRpm);
-            telemetry.addData("Actual RPM", measuredRpm);
-
-            if (follower.currentPath() != null) {
-                telemetry.addData("Current path distance remaining", follower.distanceToEndpoint());
-                telemetry.addData("Path number", follower.pathIndex());
-            }
+            telemetry.addData(
+                    "Distance Remaining",
+                    follower.distanceToEndpoint()
+            );
 
             telemetry.update();
         }
+
+        // FINISH
+
+        stopShooter();
+
+        telemetry.addLine("AUTONOMOUS COMPLETE");
+        telemetry.update();
     }
 
-    public Path path1() {
-        return Paths.curve(start, point1Control1, point1).linear(start, point1);
+    @Override
+    public void stop() {
+
+        if (shooterMotor != null) {
+            shooterMotor.setPower(0);
+        }
+
+        if (transferMotor != null) {
+            transferMotor.setPower(0);
+        }
     }
 }

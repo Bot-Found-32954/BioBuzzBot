@@ -29,10 +29,10 @@ public class Teleop_better_shooter extends OpMode {
     public static double SHOOTER_TICKS_PER_REV = 28.0;
 
     // BioBuzzBot's existing starting PIDF values
-    public static double SHOOTER_P = 25.0;
+    public static double SHOOTER_P = 15.45;
     public static double SHOOTER_I = 0.0;
     public static double SHOOTER_D = 0.0;
-    public static double SHOOTER_F = 12.5;
+    public static double SHOOTER_F = 11.82;
 
     public static double SHOOTER_RPM_TOLERANCE = 150;
     public static double SHOOTER_REVERSE_RPM = 1500;
@@ -177,6 +177,7 @@ public class Teleop_better_shooter extends OpMode {
                 DcMotor.ZeroPowerBehavior.FLOAT
         );
 
+        intakeMotor.setDirection(DcMotorEx.Direction.REVERSE);
         intakeMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
 
         transferMotor.setDirection(
