@@ -35,7 +35,7 @@ public class BLUESHOOT extends LinearOpMode {
     public static double TARGET_RPM = 4500;
     static final double SHOOTER_TICKS_PER_REV = 28.0;
     static final PIDFCoefficients SHOOTER_PIDF =
-            new PIDFCoefficients(12.5, 0.0, 1.0, 12.22);
+            new PIDFCoefficients(25, 0.0, 1.0, 12.5);
 
     // ---- Intake and transfer ----
     static final double INTAKE_TICKS_PER_REV = 300;
