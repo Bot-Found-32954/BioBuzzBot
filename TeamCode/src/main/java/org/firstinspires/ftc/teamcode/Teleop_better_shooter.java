@@ -37,15 +37,17 @@ public class Teleop_better_shooter extends OpMode {
     public static double SHOOTER_RPM_TOLERANCE = 150;
     public static double SHOOTER_REVERSE_RPM = 1500;
 
-    // Detect a shot when RPM drops this far below target
-    public static double SHOT_RPM_DROP_THRESHOLD = 350;
+    // ---------- BANG-BANG + PID ----------
+    // Below (target - ENTER) -> raw full power, no PID.
+    // Once back above (target - EXIT) -> hand control back to PID.
+    // ENTER must be bigger than EXIT (hysteresis) and bigger than
+    // the normal RPM noise (~100), or it will flicker between modes.
 
-    // Require recovered RPM to remain stable before rearming
-    public static double READY_STABLE_MS = 100;
+    public static boolean USE_BANG_BANG = true;
+    public static double BANG_BANG_ENTER_RPM = 300;
+    public static double BANG_BANG_EXIT_RPM = 100;
+    public static double BANG_BANG_POWER = 1.0;
 
-    // ---------- FOUR-BALL SETTINGS ----------
-
-    public static int BALLS_TO_SHOOT = 4;
     public static double TRANSFER_POWER = 1.0;
 
     // ---------- INTAKE SETTINGS ----------
@@ -68,26 +70,11 @@ public class Teleop_better_shooter extends OpMode {
 
     private Servo flowerServo;
 
-    // ---------- FOUR-BALL STATE ----------
+    // True while the shooter is running raw full power instead of PID.
+    private boolean shooterFullPower = false;
 
-    private boolean burstActive = false;
-    private boolean feedStarted = false;
-
-    // True means a downward RPM drop can count as a shot.
-    private boolean shotDetectionArmed = false;
-
-    private int ballsShot = 0;
-
-    private boolean speedStableTiming = false;
-
-    private boolean lastDpadUp = false;
     private boolean lastY = false;
     private boolean flowerDown = false;
-
-    private String burstStatus = "Ready";
-
-    private final com.qualcomm.robotcore.util.ElapsedTime stableTimer =
-            new com.qualcomm.robotcore.util.ElapsedTime();
 
     // ---------- HELPER METHODS ----------
 
@@ -95,19 +82,43 @@ public class Teleop_better_shooter extends OpMode {
         return rpm * ticksPerRev / 60.0;
     }
 
-    private boolean speedStable(boolean atSpeed) {
+    // ---------- SHOOTER CONTROL (BANG-BANG + PID) ----------
 
-        if (!atSpeed) {
-            speedStableTiming = false;
-            return false;
+    private double getShooterRPM() {
+        return shooterMotor.getVelocity() * 60.0 / SHOOTER_TICKS_PER_REV;
+    }
+
+    // Decides full power vs PID, then commands the motor.
+    private void updateShooter(double targetRPM, double measuredRPM) {
+
+        boolean wantFullPower = false;
+
+        if (USE_BANG_BANG && targetRPM > 0) {
+            if (shooterFullPower) {
+                // Stay on full power until we're back inside the window.
+                wantFullPower = measuredRPM < targetRPM - BANG_BANG_EXIT_RPM;
+            } else {
+                // Spin-up from rest, or an RPM dip after a shot.
+                wantFullPower = measuredRPM < targetRPM - BANG_BANG_ENTER_RPM;
+            }
         }
 
-        if (!speedStableTiming) {
-            stableTimer.reset();
-            speedStableTiming = true;
+        // Only change the run mode on a transition (each setMode is a hub write).
+        if (wantFullPower && !shooterFullPower) {
+            // RUN_WITHOUT_ENCODER = raw power. In RUN_USING_ENCODER,
+            // setPower() still goes through the hub's velocity PID.
+            shooterMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        } else if (!wantFullPower && shooterFullPower) {
+            shooterMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         }
 
-        return stableTimer.milliseconds() >= READY_STABLE_MS;
+        shooterFullPower = wantFullPower;
+
+        if (shooterFullPower) {
+            shooterMotor.setPower(BANG_BANG_POWER);
+        } else {
+            shooterPIDFLoop(targetRPM);
+        }
     }
 
     // ---------- REFERENCE-TEAM PIDF LOOP ----------
@@ -131,95 +142,6 @@ public class Teleop_better_shooter extends OpMode {
         shooterMotor.setVelocity(
                 rpmToTicks(targetRPM, SHOOTER_TICKS_PER_REV)
         );
-    }
-
-    // ---------- START FOUR-BALL BURST ----------
-
-    private void startBurst() {
-
-        ballsShot = 0;
-
-        burstActive = true;
-        feedStarted = false;
-        shotDetectionArmed = false;
-        speedStableTiming = false;
-
-        burstStatus = "Spinning up";
-    }
-
-    private void cancelBurst() {
-
-        burstActive = false;
-        feedStarted = false;
-        shotDetectionArmed = false;
-        speedStableTiming = false;
-
-        burstStatus = "Cancelled";
-    }
-
-    // ---------- SHOT DETECTION ----------
-
-    private void updateShotCounter(double measuredRPM, boolean atSpeed) {
-
-        if (!burstActive) {
-            return;
-        }
-
-        // First wait until the flywheel reaches target speed.
-        // Startup acceleration cannot count as a shot.
-
-        if (!feedStarted) {
-
-            if (speedStable(atSpeed)) {
-
-                feedStarted = true;
-                shotDetectionArmed = true;
-
-                burstStatus = "Feeding continuously";
-            }
-
-            return;
-        }
-
-        // COUNT ONLY A DOWNWARD RPM DROP.
-        // An RPM increase can NEVER count as a shot.
-
-        if (shotDetectionArmed) {
-
-            if (measuredRPM <=
-                    SHOOTER_RPM - SHOT_RPM_DROP_THRESHOLD) {
-
-                ballsShot++;
-
-                // Disarm immediately so the same RPM drop
-                // cannot be counted multiple times.
-
-                shotDetectionArmed = false;
-                speedStableTiming = false;
-
-                burstStatus = "Shot " + ballsShot + " detected";
-
-                if (ballsShot >= BALLS_TO_SHOOT) {
-
-                    burstActive = false;
-                    feedStarted = false;
-
-                    burstStatus = "Four shots detected";
-                }
-            }
-
-        } else {
-
-            // Wait for RPM to recover near the target.
-            // This does NOT count another ball.
-
-            if (speedStable(atSpeed)) {
-
-                shotDetectionArmed = true;
-
-                burstStatus = "RPM recovered - detector rearmed";
-            }
-        }
     }
 
     // ---------- INIT ----------
@@ -296,26 +218,9 @@ public class Teleop_better_shooter extends OpMode {
 
         follower.update();
 
-        // ---------- START / CANCEL FOUR-BALL SEQUENCE ----------
-
-        if (gamepad2.dpad_up && !lastDpadUp && !burstActive) {
-            startBurst();
-        }
-
-        lastDpadUp = gamepad2.dpad_up;
-
-        if (gamepad2.dpad_down && burstActive) {
-            cancelBurst();
-        }
-
-        if (gamepad2.x && burstActive) {
-            cancelBurst();
-        }
-
         // ---------- SHOOTER ----------
 
-        boolean shooterRequested =
-                gamepad2.right_trigger > 0.1 || burstActive;
+        boolean shooterRequested = gamepad2.right_trigger > 0.1;
 
         double targetRPM = 0;
 
@@ -325,41 +230,25 @@ public class Teleop_better_shooter extends OpMode {
             targetRPM = -SHOOTER_REVERSE_RPM;
         }
 
-        // This rewrites PIDF and commands velocity every loop.
-        shooterPIDFLoop(targetRPM);
+        double measuredRPM = getShooterRPM();
 
-        double measuredRPM =
-                shooterMotor.getVelocity()
-                        * 60.0 / SHOOTER_TICKS_PER_REV;
+        // Full power while far below target, PID once inside the window.
+        updateShooter(targetRPM, measuredRPM);
 
         boolean atSpeed =
                 shooterRequested &&
                         Math.abs(measuredRPM - SHOOTER_RPM)
                                 <= SHOOTER_RPM_TOLERANCE;
 
-        // ---------- COUNT SHOTS FROM RPM DROPS ----------
-
-        updateShotCounter(measuredRPM, atSpeed);
-
         // ---------- TRANSFER ----------
 
         double transferPower = 0;
 
-        if (burstActive && feedStarted) {
-
-            // Never pause during RPM recovery.
-            // Continue feeding until all four drops are detected.
-            transferPower = -TRANSFER_POWER;
-
-        } else if (!burstActive && gamepad2.b) {
-
-            // Manual feed
-            transferPower = -TRANSFER_POWER;
-
-        } else if (gamepad2.x && !burstActive) {
-
-            // Manual reverse
-            transferPower = TRANSFER_POWER;
+        // B / X run the transfer immediately, regardless of shooter RPM.
+        if (gamepad2.b) {
+            transferPower = -TRANSFER_POWER;   // feed
+        } else if (gamepad2.x) {
+            transferPower = TRANSFER_POWER;    // reverse
         }
 
         transferMotor.setPower(transferPower);
@@ -397,25 +286,9 @@ public class Teleop_better_shooter extends OpMode {
         telemetry.addData("Target RPM", targetRPM);
         telemetry.addData("Actual RPM", "%.0f", measuredRPM);
 
-        telemetry.addData(
-                "RPM below target",
-                "%.0f",
-                SHOOTER_RPM - measuredRPM
-        );
-
-        telemetry.addData("Shot drop threshold", SHOT_RPM_DROP_THRESHOLD);
+        telemetry.addData("Shooter mode", shooterFullPower ? "FULL POWER" : "PID");
         telemetry.addData("Shooter ready", atSpeed);
 
-        telemetry.addData("Burst active", burstActive);
-        telemetry.addData("Feed started", feedStarted);
-        telemetry.addData("Detector armed", shotDetectionArmed);
-
-        telemetry.addData(
-                "Shots detected",
-                ballsShot + "/" + BALLS_TO_SHOOT
-        );
-
-        telemetry.addData("Status", burstStatus);
         telemetry.addData("Transfer power", transferPower);
 
         telemetry.addData("Flower", flowerDown ? "DOWN" : "UP");
@@ -426,7 +299,7 @@ public class Teleop_better_shooter extends OpMode {
     @Override
     public void stop() {
 
-        shooterMotor.setVelocity(0);
+        shooterMotor.setPower(0);
         intakeMotor.setPower(0);
         transferMotor.setPower(0);
     }
