@@ -33,8 +33,8 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * SHOOTER_RPM, BOOST_PER_SECOND and MAX_BOOST are live-editable in FTC Dashboard.
  * Dashboard edits last until the robot app restarts; change the default here to keep it.
  */
-@Config
-@TeleOp(name = "teleeop", group = "Teleop")
+//@Config
+//@TeleOp(name = "teleeop", group = "Teleop")
 public class Teleeop extends OpMode {
 
     // Shooter (flywheel)
